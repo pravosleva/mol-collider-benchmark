@@ -37,6 +37,16 @@ const tableRows = data.results
   })
   .join('\n')
 
+const fastestTime = Number(data.results.at(0)['Best Time (ms)'])
+const baselineRows = (data.baselines ?? [])
+  .map((b) => {
+    const label = b.Version ? `_${ b.Engine }_ \`${ b.Version }\`` : `_${ b.Engine }_`
+    const ratio = `${ (Number(b['Best Time (ms)']) / fastestTime).toFixed(2) }×`
+    const netAlloc = b['Net Alloc (B/iter)'] ?? '-'
+    return `| \`REF\` | ${ label } | \`${ b['hard() calls'] }\` | \`${ b['Best Time (ms)'] }\` | \`${ b['ops/sec'] }\` | \`${ b['Alloc (B/iter)'] }\` | \`${ netAlloc }\` | \`${ Number(b['Retained (B/iter)']).toFixed(3) }\` | \`${ ratio }\` |`
+  })
+  .join('\n')
+
 const markdown = `# Локальный бенчмарк на графе \`$bog_collider\`
 
 Автоматически сгенерированный отчёт сравнения реактивных движков на графе из [\`b-on-g/collider\`](https://github.com/b-on-g/collider).
@@ -95,6 +105,7 @@ const markdown = `# Локальный бенчмарк на графе \`$bog_c
 
 ${ tableHeader }
 ${ tableRows }
+${ baselineRows }
 
 ${ legend }
 

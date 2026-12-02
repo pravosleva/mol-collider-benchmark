@@ -661,20 +661,123 @@ const ENGINES = [
     },
   },
 ]
+
+const BASELINES = [
+  {
+    id: 'baseline-naive',
+    pkg: null,
+    name: 'Baseline: Naive (full recalc)',
+    run: async () =>
+      measureEngine('Baseline: Naive (full recalc)', ({ hard, res }) => {
+        let a = 0
+        let b = 0
+        const getC = () => (a % 2) + (b % 2)
+        const getD = () => numbers.map((i) => ({ x: i + (a % 2) - (b % 2) }))
+        const getE = () => hard(getC() + a + getD().at(0).x, 'E')
+        const getF = () => hard(getD().at(2).x || b, 'F')
+        // Без ленивого отсечения ветки E: считаем E и F заново на каждом шаге
+        const getG = () => {
+          const c = getC()
+          const e = getE()
+          return c + (c || e % 2) + getD().at(4).x + getF()
+        }
+
+        let lastJ
+        const flush = () => {
+          const g = getG()
+          res.push(hard(g, 'H'))
+          res.push(g)
+          const f = getF()
+          if (f !== lastJ) {
+            lastJ = f
+            res.push(hard(f, 'J'))
+          }
+        }
+
+        // Инициализация первых 3 элементов res (при A = 0, B = 0)
+        flush()
+
+        return (i) => {
+          res.length = 3
+          b = 1
+          a = 1 + i * 2
+          flush()
+          a = 2 + i * 2
+          b = 2
+          flush()
+        }
+      }),
+  },
+  {
+    id: 'baseline-manual',
+    pkg: null,
+    name: 'Baseline: Manual (ideal order)',
+    run: async () =>
+      measureEngine('Baseline: Manual (ideal order)', ({ hard, res }) => {
+        let a = 0
+        let b = 0
+        let prevD
+        let prevF
+        let prevG
+
+        const flush = () => {
+          const c = (a % 2) + (b % 2)
+          const nextD = numbers.map((i) => ({ x: i + (a % 2) - (b % 2) }))
+          const dChanged = prevD === undefined || !equals(prevD, nextD)
+          if (dChanged) prevD = nextD
+
+          const fChanged = dChanged || prevF === undefined
+          if (fChanged) {
+            prevF = hard(prevD.at(2).x || b, 'F')
+          }
+
+          let eMod = 0
+          if (c === 0) {
+            eMod = hard(c + a + prevD.at(0).x, 'E') % 2
+          }
+
+          const g = c + (c || eMod) + prevD.at(4).x + prevF
+          if (g !== prevG) {
+            prevG = g
+            res.push(hard(g, 'H'))
+            res.push(g)
+          }
+
+          if (fChanged) {
+            res.push(hard(prevF, 'J'))
+          }
+        }
+
+        // Инициализация первых 3 элементов res (при A = 0, B = 0)
+        flush()
+
+        return (i) => {
+          res.length = 3
+          b = 1
+          a = 1 + i * 2
+          flush()
+          a = 2 + i * 2
+          b = 2
+          flush()
+        }
+      }),
+  },
+]
+
 // ============================================================================
 // Режим дочернего воркера (--only=) vs Оркестратор
 // ============================================================================
 const onlyArg = process.argv.find((a) => a.startsWith('--only='))
 if (onlyArg) {
   const targetId = onlyArg.slice('--only='.length)
-  const entry = ENGINES.find((e) => e.id === targetId)
+  const entry = [...ENGINES, ...BASELINES].find((e) => e.id === targetId)
   if (!entry) {
     process.stderr.write(`Unknown engine id: ${ targetId }\n`)
     process.exit(1)
   }
   try {
     const result = await entry.run()
-    result.Version = getPackageVersion(entry.pkg)
+    result.Version = entry.pkg ? getPackageVersion(entry.pkg) : 'native JS'
     process.stdout.write(`__RESULT__:${ JSON.stringify(result) }\n`)
     process.exit(0)
   } catch (err) {
@@ -753,6 +856,13 @@ if (onlyArg) {
     }
   }
 
+  const baselineResults = []
+  for (let i = 0; i < BASELINES.length; i++) {
+    await sleep(800)
+    const res = await runWorkerWithSpinner(BASELINES[i], i, BASELINES.length)
+    if (res) baselineResults.push(res)
+  }
+
   results.sort((a, b) => b['ops/sec'] - a['ops/sec'])
 
   const fastestTime = results.at(0)['Best Time (ms)']
@@ -780,6 +890,7 @@ if (onlyArg) {
     samples: 3,
     isolatedProcesses: true,
     results: rankedResults,
+    baselines: baselineResults,
   }
 
   const resultsDir = new URL('./results/', import.meta.url)
