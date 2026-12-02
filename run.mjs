@@ -660,6 +660,42 @@ const ENGINES = [
       })
     },
   },
+  {
+    id: 'lite-signal',
+    pkg: '@zakkster/lite-signal',
+    name: 'lite-signal (@zakkster/lite-signal)',
+    run: async () => {
+      const { signal, computed, effect, batch } = await import('@zakkster/lite-signal')
+      return measureEngine('lite-signal (@zakkster/lite-signal)', ({ hard, res }) => {
+        const A = signal(0)
+        const B = signal(0)
+        const C = computed(() => (A() % 2) + (B() % 2))
+        const D = computed(
+          () => numbers.map((i) => ({ x: i + (A() % 2) - (B() % 2) })),
+          { equals }
+        )
+        const E = computed(() => hard(C() + A() + D().at(0).x, 'E'))
+        const F = computed(() => hard(D().at(2).x || B(), 'F'))
+        const G = computed(() => C() + (C() || E() % 2) + D().at(4).x + F())
+
+        effect(() => res.push(hard(G(), 'H')))
+        effect(() => res.push(G()))
+        effect(() => res.push(hard(F(), 'J')))
+
+        return (i) => {
+          res.length = 3
+          batch(() => {
+            B.set(1)
+            A.set(1 + i * 2)
+          })
+          batch(() => {
+            A.set(2 + i * 2)
+            B.set(2)
+          })
+        }
+      })
+    },
+  },
 ]
 
 const BASELINES = [
